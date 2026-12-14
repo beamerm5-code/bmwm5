@@ -1,0 +1,2472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>BMW M5 · 100 Roads HD</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #87b8e6;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #f8fafc;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    #gameCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Top HUD */
+    .hud-top {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      left: max(12px, env(safe-area-inset-left));
+      right: max(12px, env(safe-area-inset-right));
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .glass-pill {
+      background: rgba(10, 15, 28, 0.64);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-top-color: rgba(255, 255, 255, 0.38);
+      border-radius: 16px;
+      padding: 9px 13px;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+    }
+    .stats-row {
+      display: flex;
+      gap: 14px;
+      align-items: baseline;
+    }
+    .stat-label {
+      font-size: 0.62rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #cbd5e1;
+      display: block;
+    }
+    .stat-val {
+      font-size: 1.02rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+    }
+    .endless-tag {
+      color: #38bdf8;
+    }
+    .hud-actions {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      pointer-events: auto;
+    }
+    .hud-btn {
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(12, 18, 34, 0.7);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #f8fafc;
+      border-radius: 12px;
+      padding: 9px 12px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      letter-spacing: 0.04em;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .hud-btn:active { transform: scale(0.95); }
+    .hud-btn-accent {
+      background: rgba(2, 132, 199, 0.82);
+      border-color: rgba(125, 211, 252, 0.65);
+    }
+    .fps-badge {
+      color: #4ade80;
+      font-variant-numeric: tabular-nums;
+      font-weight: 800;
+      font-size: 0.82rem;
+    }
+
+    /* Bottom-Center Cluster + Large 100-Road GPS Map */
+    .bottom-dock {
+      position: fixed;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 12;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      pointer-events: none;
+    }
+    .cluster {
+      width: clamp(235px, 34vw, 336px);
+      padding: 8px 14px;
+      text-align: center;
+    }
+    .m-stripes {
+      display: flex;
+      justify-content: center;
+      gap: 3px;
+      margin-bottom: 4px;
+    }
+    .m-stripes span {
+      height: 3.5px;
+      width: 18px;
+      border-radius: 2px;
+      transform: skewX(-24deg);
+    }
+    .m-stripes span:nth-child(1) { background: #38bdf8; }
+    .m-stripes span:nth-child(2) { background: #1d4ed8; }
+    .m-stripes span:nth-child(3) { background: #ef4444; }
+
+    .speed-line {
+      display: flex;
+      justify-content: center;
+      align-items: baseline;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    #speedVal {
+      font-size: clamp(1.7rem, 4vw, 2.35rem);
+      font-weight: 900;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      transition: color 0.15s ease;
+    }
+    #speedVal.hyper {
+      color: #7dd3fc;
+      text-shadow: 0 0 14px rgba(56, 189, 248, 0.85);
+    }
+    .speed-unit {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      letter-spacing: 0.08em;
+    }
+    #gearVal {
+      display: inline-block;
+      margin-left: 5px;
+      padding: 2px 7px;
+      border-radius: 7px;
+      background: rgba(239, 68, 68, 0.34);
+      border: 1px solid rgba(248, 113, 113, 0.65);
+      color: #fecaca;
+      font-size: 0.82rem;
+      font-weight: 800;
+    }
+    .bar-track {
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    #rpmFill {
+      height: 100%;
+      width: 15%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #38bdf8 0%, #f59e0b 70%, #ef4444 100%);
+      transition: width 0.04s linear;
+    }
+    .boost-track {
+      height: 4px;
+      margin-top: 4px;
+    }
+    #boostFill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #2563eb 0%, #38bdf8 100%);
+    }
+
+    /* Large Bottom 100-Road GPS Map */
+    .map-frame {
+      position: relative;
+      pointer-events: auto;
+      width: clamp(235px, 34vw, 336px);
+      padding: 7px;
+      border-radius: 18px;
+      background: rgba(10, 15, 28, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      border-top-color: rgba(125, 211, 252, 0.6);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+    }
+    .map-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 4px 5px;
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #7dd3fc;
+      gap: 6px;
+    }
+    .map-header span:first-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .map-header span:last-child {
+      color: #cbd5e1;
+      font-size: 0.62rem;
+      white-space: nowrap;
+    }
+    #mapCanvas {
+      width: 100%;
+      height: clamp(114px, 16vh, 160px);
+      display: block;
+      border-radius: 12px;
+      background: #0d1626;
+    }
+
+    /* Large Ergonomic Glass Touch Pedals */
+    .touch-left {
+      position: fixed;
+      bottom: max(16px, env(safe-area-inset-bottom));
+      left: max(14px, env(safe-area-inset-left));
+      display: flex;
+      gap: 12px;
+      z-index: 15;
+    }
+    .touch-right {
+      position: fixed;
+      bottom: max(16px, env(safe-area-inset-bottom));
+      right: max(14px, env(safe-area-inset-right));
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+      z-index: 15;
+    }
+    .pedals-row {
+      display: flex;
+      gap: 12px;
+      align-items: flex-end;
+    }
+
+    .ctrl-btn {
+      width: clamp(82px, 12.8vw, 114px);
+      height: clamp(82px, 12.8vw, 114px);
+      border-radius: 24px;
+      border: 1.5px solid rgba(255, 255, 255, 0.36);
+      border-top-color: rgba(255, 255, 255, 0.65);
+      background: linear-gradient(145deg, rgba(15, 23, 42, 0.56), rgba(15, 23, 42, 0.34));
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #ffffff;
+      font-size: clamp(1.75rem, 3vw, 2.3rem);
+      font-weight: 800;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
+      transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease;
+      -webkit-tap-highlight-color: transparent;
+      cursor: pointer;
+    }
+    .ctrl-btn span {
+      font-size: clamp(0.68rem, 1.2vw, 0.84rem);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      opacity: 0.92;
+      margin-top: 3px;
+    }
+    .ctrl-btn.active {
+      transform: scale(0.92);
+      background: linear-gradient(145deg, rgba(30, 41, 59, 0.78), rgba(15, 23, 42, 0.58));
+      border-color: #ffffff;
+    }
+    .ctrl-gas {
+      height: clamp(92px, 14.5vw, 124px);
+      background: linear-gradient(145deg, rgba(22, 163, 74, 0.68), rgba(21, 128, 61, 0.44));
+      border-color: rgba(134, 239, 172, 0.72);
+    }
+    .ctrl-brake {
+      background: linear-gradient(145deg, rgba(220, 38, 38, 0.68), rgba(153, 27, 27, 0.44));
+      border-color: rgba(252, 165, 165, 0.72);
+    }
+    .ctrl-boost {
+      width: clamp(176px, 27vw, 240px);
+      height: clamp(56px, 8vw, 74px);
+      flex-direction: row;
+      gap: 9px;
+      border-radius: 20px;
+      font-size: clamp(1.1rem, 1.9vw, 1.38rem);
+      background: linear-gradient(145deg, rgba(2, 132, 199, 0.74), rgba(29, 78, 216, 0.52));
+      border-color: rgba(125, 211, 252, 0.78);
+    }
+    .ctrl-boost span {
+      margin-top: 0;
+      font-size: clamp(0.8rem, 1.4vw, 0.96rem);
+    }
+
+    @media (max-width: 780px) {
+      .ctrl-btn { width: 72px; height: 72px; }
+      .ctrl-gas { height: 82px; }
+      .ctrl-boost { width: 156px; height: 50px; }
+      .cluster, .map-frame { width: 176px; }
+      #mapCanvas { height: 96px; }
+    }
+
+    /* Start / Paint Overlay */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(9, 16, 28, 0.52);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      z-index: 30;
+      transition: opacity 0.25s ease;
+    }
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .modal {
+      width: 100%;
+      max-width: 450px;
+      background: rgba(12, 19, 34, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-top-color: rgba(255, 255, 255, 0.42);
+      border-radius: 26px;
+      padding: 26px 22px;
+      text-align: center;
+      box-shadow: 0 28px 65px rgba(0, 0, 0, 0.55);
+    }
+    .modal h1 {
+      font-size: 1.7rem;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      margin-bottom: 6px;
+    }
+    .modal p {
+      font-size: 0.9rem;
+      color: #cbd5e1;
+      margin-bottom: 18px;
+      line-height: 1.48;
+    }
+    .paint-row {
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .swatch {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.34);
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .swatch.selected {
+      transform: scale(1.16);
+      border-color: #ffffff;
+      box-shadow: 0 0 14px rgba(255, 255, 255, 0.65);
+    }
+    .primary-btn {
+      width: 100%;
+      border: none;
+      border-radius: 18px;
+      padding: 16px 18px;
+      font-size: 1.1rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #ffffff;
+      background: linear-gradient(135deg, #2563eb 0%, #ef4444 100%);
+      box-shadow: 0 12px 28px rgba(37, 99, 235, 0.42);
+      cursor: pointer;
+    }
+    .primary-btn:active { transform: scale(0.97); }
+    .keys-note {
+      margin-top: 14px;
+      font-size: 0.76rem;
+      color: #94a3b8;
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <header class="hud-top">
+    <div class="glass-pill stats-row">
+      <div>
+        <span class="stat-label">Current Road</span>
+        <span class="stat-val" id="roadHudVal">ROAD 1 / 100</span>
+      </div>
+      <div>
+        <span class="stat-label">Distance</span>
+        <span class="stat-val" id="distVal">0.0 km</span>
+      </div>
+      <div>
+        <span class="stat-label">Top Speed</span>
+        <span class="stat-val" id="topSpeedVal">0 km/h</span>
+      </div>
+    </div>
+
+    <div class="hud-actions">
+      <div class="glass-pill" style="padding: 8px 11px;">
+        <span class="fps-badge" id="fpsVal">-- FPS</span>
+      </div>
+      <button type="button" class="hud-btn hud-btn-accent" id="jumpBtn">NEXT ∞ ROAD</button>
+      <button type="button" class="hud-btn" id="camBtn">CAM: CHASE</button>
+      <button type="button" class="hud-btn" id="gfxBtn">GFX: ULTRA</button>
+      <button type="button" class="hud-btn" id="soundBtn">🔊 ON</button>
+      <button type="button" class="hud-btn" id="menuBtn">PAINT</button>
+    </div>
+  </header>
+
+  <!-- Bottom-Center Speedometer + Large 100-Road GPS Map -->
+  <div class="bottom-dock">
+    <div class="glass-pill cluster">
+      <div class="m-stripes"><span></span><span></span><span></span></div>
+      <div class="speed-line">
+        <span id="speedVal">0</span>
+        <span class="speed-unit">KM/H</span>
+        <span id="gearVal">M1</span>
+      </div>
+      <div class="bar-track"><div id="rpmFill"></div></div>
+      <div class="bar-track boost-track"><div id="boostFill"></div></div>
+    </div>
+
+    <div class="map-frame" id="mapFrame" title="Tap map to toggle close GPS / wide 100-road view">
+      <div class="map-header">
+        <span id="mapRoadLbl">ROAD 1 · CONNECTOR AVE</span>
+        <span id="mapScaleLbl">GPS · TAP ZOOM</span>
+      </div>
+      <canvas id="mapCanvas" width="380" height="190"></canvas>
+    </div>
+  </div>
+
+  <!-- Large Touch Pedals -->
+  <div class="touch-left">
+    <button type="button" class="ctrl-btn" data-ctrl="left">◀<span>Left</span></button>
+    <button type="button" class="ctrl-btn" data-ctrl="right">▶<span>Right</span></button>
+  </div>
+  <div class="touch-right">
+    <button type="button" class="ctrl-btn ctrl-boost" data-ctrl="boost">⚡<span>M-Boost ∞</span></button>
+    <div class="pedals-row">
+      <button type="button" class="ctrl-btn ctrl-brake" data-ctrl="brake">▼<span>Brake</span></button>
+      <button type="button" class="ctrl-btn ctrl-gas" data-ctrl="gas">▲<span>Gas</span></button>
+    </div>
+  </div>
+
+  <!-- Start / Paint Overlay -->
+  <div class="overlay" id="overlay">
+    <div class="modal">
+      <div class="m-stripes" style="margin-bottom: 12px;"><span></span><span></span><span></span></div>
+      <h1>BMW M5 · 100 ROADS HD</h1>
+      <p>Clean daylight graphics with real-time shadows, dry matte asphalt (no dusk reflections), lush 3D botanical trees, and <strong>100 numbered roads</strong> where every 5th road (<strong>Road 5, 10, 15 ... 100</strong>) is completely endless.</p>
+
+      <div class="paint-row" id="paintRow" aria-label="Choose M5 Paint">
+        <button type="button" class="swatch selected" data-color="0x0f141e" style="background:#0f141e;" title="Black Sapphire"></button>
+        <button type="button" class="swatch" data-color="0x0b428a" style="background:#0b428a;" title="Marina Bay Blue"></button>
+        <button type="button" class="swatch" data-color="0x0c5940" style="background:#0c5940;" title="Isle of Man Green"></button>
+        <button type="button" class="swatch" data-color="0xa6121f" style="background:#a6121f;" title="Toronto Red"></button>
+        <button type="button" class="swatch" data-color="0xe6edf5" style="background:#e6edf5;" title="Alpine White"></button>
+      </div>
+
+      <button type="button" class="primary-btn" id="startBtn">Start Engine</button>
+      <div class="keys-note">Drive across Roads 1–100 or tap NEXT ∞ ROAD to jump straight onto Road 5, 10, 15 ... 100 · WASD / Arrows · Space = Boost</div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from "three";
+
+    // === DOM REFS ===
+    const canvas = document.getElementById("gameCanvas");
+    const mapCanvas = document.getElementById("mapCanvas");
+    const mctx = mapCanvas.getContext("2d");
+    const mapFrame = document.getElementById("mapFrame");
+    const roadHudVal = document.getElementById("roadHudVal");
+    const mapRoadLbl = document.getElementById("mapRoadLbl");
+    const mapScaleLbl = document.getElementById("mapScaleLbl");
+    const distVal = document.getElementById("distVal");
+    const topSpeedVal = document.getElementById("topSpeedVal");
+    const fpsVal = document.getElementById("fpsVal");
+    const speedVal = document.getElementById("speedVal");
+    const gearVal = document.getElementById("gearVal");
+    const rpmFill = document.getElementById("rpmFill");
+    const boostFill = document.getElementById("boostFill");
+    const jumpBtn = document.getElementById("jumpBtn");
+    const camBtn = document.getElementById("camBtn");
+    const gfxBtn = document.getElementById("gfxBtn");
+    const soundBtn = document.getElementById("soundBtn");
+    const menuBtn = document.getElementById("menuBtn");
+    const overlay = document.getElementById("overlay");
+    const startBtn = document.getElementById("startBtn");
+    const paintRow = document.getElementById("paintRow");
+
+    // === RENDERER WITH REAL-TIME SOFT SHADOWS & CRISP DAYLIGHT ===
+    let ultraGfx = true;
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: "high-performance"
+    });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0xb6d6f0, 0.00145);
+
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.15, 760);
+
+    // === CLEAN CLEAR DAYLIGHT SKY (ZERO DUSK / ZERO ORANGE REFLECTIONS) ===
+    function createClearDaySkyTexture() {
+      const c = document.createElement("canvas");
+      c.width = 2048;
+      c.height = 1024;
+      const g = c.getContext("2d");
+
+      const skyGrad = g.createLinearGradient(0, 0, 0, 1024);
+      skyGrad.addColorStop(0.00, "#245ca8");
+      skyGrad.addColorStop(0.24, "#4b89cf");
+      skyGrad.addColorStop(0.43, "#89bfe8");
+      skyGrad.addColorStop(0.50, "#c8e3f7");
+      skyGrad.addColorStop(0.54, "#8fb284");
+      skyGrad.addColorStop(1.00, "#354a30");
+      g.fillStyle = skyGrad;
+      g.fillRect(0, 0, 2048, 1024);
+
+      // Soft natural cumulus clouds
+      for (let i = 0; i < 60; i++) {
+        const cx = (i * 173 + 120) % 2048;
+        const cy = 190 + ((i * 37) % 250);
+        const rx = 85 + (i % 5) * 48;
+        const ry = 18 + (i % 4) * 10;
+        const cloudGrad = g.createRadialGradient(cx, cy - ry * 0.2, 6, cx, cy, rx);
+        cloudGrad.addColorStop(0, "rgba(255, 255, 255, 0.72)");
+        cloudGrad.addColorStop(0.55, "rgba(235, 245, 255, 0.34)");
+        cloudGrad.addColorStop(1, "rgba(220, 236, 252, 0)");
+        g.fillStyle = cloudGrad;
+        g.save();
+        g.translate(cx, cy);
+        g.scale(1, ry / rx);
+        g.beginPath();
+        g.arc(0, 0, rx, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const skyTex = createClearDaySkyTexture();
+    scene.background = skyTex;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromEquirectangular(skyTex).texture;
+
+    // === NATURAL DAYLIGHT SUN & REAL-TIME SHADOW RIG ===
+    const hemiLight = new THREE.HemisphereLight(0xd9ecff, 0x3b5236, 0.85);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfffcf2, 2.15);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.near = 10;
+    sunLight.shadow.camera.far = 260;
+    const SHADOW_EXTENT = 72;
+    sunLight.shadow.camera.left = -SHADOW_EXTENT;
+    sunLight.shadow.camera.right = SHADOW_EXTENT;
+    sunLight.shadow.camera.top = SHADOW_EXTENT;
+    sunLight.shadow.camera.bottom = -SHADOW_EXTENT;
+    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.normalBias = 0.04;
+    scene.add(sunLight);
+    scene.add(sunLight.target);
+
+    // === 100-ROAD NETWORK CONSTANTS ===
+    const ROAD_COUNT = 100;             // Roads 1 through 100
+    const ROAD_SPACING = 120;           // 120m between adjacent roads
+    const MAX_X = (ROAD_COUNT - 1) * ROAD_SPACING; // 11,880m wide across all 100 roads
+    const ROAD_W = 20;                  // 4-lane highway width
+    const DRIVABLE_HALF = 10.2;         // Drivable road half-width up to guardrails
+    const CONNECTOR_ZS = [-480, 0, 480];// 3 East-West Boulevards connecting all 100 roads
+    const FINITE_LIMIT_Z = 480;         // Standard roads end at Z = ±480; every 5th road is ENDLESS!
+
+    const isEndlessRoadNum = (num) => num >= 1 && num <= ROAD_COUNT && num % 5 === 0;
+
+    // === HIGH-RESOLUTION PROCEDURAL PBR TEXTURES (DRY ASPHALT, LUSH GRASS, BOTANICAL LEAVES, BARK) ===
+    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
+    function createDryAsphaltMaps(repeatY) {
+      const size = 512;
+      const colC = document.createElement("canvas");
+      colC.width = size; colC.height = size;
+      const cg = colC.getContext("2d");
+
+      const bumpC = document.createElement("canvas");
+      bumpC.width = size; bumpC.height = size;
+      const bg = bumpC.getContext("2d");
+
+      // Crisp dry matte asphalt grey (zero dusk tint, zero wet mirror puddles)
+      cg.fillStyle = "#33373f";
+      cg.fillRect(0, 0, size, size);
+      bg.fillStyle = "#808080";
+      bg.fillRect(0, 0, size, size);
+
+      // Rich stone aggregate & micro-grain
+      for (let i = 0; i < 24000; i++) {
+        const x = (i * 73 + (i % 17) * 29) % size;
+        const y = (i * 139 + (i % 11) * 31) % size;
+        const v = 40 + (i % 26);
+        cg.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
+        cg.fillRect(x, y, 2, 2);
+
+        const bv = 86 + (i % 84);
+        bg.fillStyle = `rgb(${bv},${bv},${bv})`;
+        bg.fillRect(x, y, 2, 2);
+      }
+
+      // Subtle dry tire wear tracks per lane
+      cg.fillStyle = "rgba(28, 31, 36, 0.25)";
+      [64, 192, 320, 448].forEach((lc) => {
+        cg.fillRect(lc - 28, 0, 16, size);
+        cg.fillRect(lc + 12, 0, 16, size);
+      });
+
+      // Realistic tar sealant seams
+      cg.strokeStyle = "rgba(22, 24, 28, 0.35)";
+      cg.lineWidth = 2;
+      cg.beginPath();
+      cg.moveTo(145, 0); cg.bezierCurveTo(154, 170, 138, 340, 145, 512);
+      cg.moveTo(362, 0); cg.bezierCurveTo(352, 180, 370, 350, 362, 512);
+      cg.stroke();
+
+      // Solid white outer edge lines + double amber center divider + dashed lane dividers
+      cg.fillStyle = "rgba(244, 247, 250, 0.9)";
+      cg.fillRect(14, 0, 6, size);
+      cg.fillRect(492, 0, 6, size);
+
+      cg.fillStyle = "#eab308";
+      cg.fillRect(250, 0, 4.5, size);
+      cg.fillRect(258, 0, 4.5, size);
+
+      cg.fillStyle = "rgba(244, 247, 250, 0.88)";
+      [128, 384].forEach((lx) => {
+        for (let y = 24; y < size; y += 128) cg.fillRect(lx - 3, y, 6, 54);
+      });
+
+      const make = (el, isSRGB) => {
+        const t = new THREE.CanvasTexture(el);
+        t.wrapS = THREE.RepeatWrapping;
+        t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(1, repeatY);
+        t.anisotropy = maxAniso;
+        if (isSRGB) t.colorSpace = THREE.SRGBColorSpace;
+        return t;
+      };
+      return { map: make(colC, true), bump: make(bumpC, false) };
+    }
+
+    function createIntersectionTexture() {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const g = c.getContext("2d");
+      g.fillStyle = "#32363e";
+      g.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 4500; i++) {
+        const x = (i * 53) % 256;
+        const y = (i * 97) % 256;
+        const v = 42 + (i % 20);
+        g.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
+        g.fillRect(x, y, 2, 2);
+      }
+      g.fillStyle = "rgba(244, 247, 250, 0.82)";
+      for (let i = 28; i <= 216; i += 22) {
+        g.fillRect(i, 8, 11, 18);
+        g.fillRect(i, 230, 11, 18);
+        g.fillRect(8, i, 18, 11);
+        g.fillRect(230, i, 18, 11);
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.anisotropy = maxAniso;
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+
+    function createLushGrassTexture() {
+      const c = document.createElement("canvas");
+      c.width = 512; c.height = 512;
+      const g = c.getContext("2d");
+      g.fillStyle = "#3c6932";
+      g.fillRect(0, 0, 512, 512);
+
+      // Organic sunlit grass patches
+      for (let i = 0; i < 90; i++) {
+        const px = (i * 89) % 512;
+        const py = (i * 137) % 512;
+        const rad = 22 + (i % 5) * 14;
+        const gr = g.createRadialGradient(px, py, 2, px, py, rad);
+        gr.addColorStop(0, i % 2 === 0 ? "rgba(88, 134, 62, 0.35)" : "rgba(42, 78, 36, 0.35)");
+        gr.addColorStop(1, "rgba(60, 105, 50, 0)");
+        g.fillStyle = gr;
+        g.beginPath(); g.arc(px, py, rad, 0, Math.PI * 2); g.fill();
+      }
+      // Fine grass blades
+      for (let i = 0; i < 16000; i++) {
+        const x = (i * 67 + (i % 13) * 11) % 512;
+        const y = (i * 131 + (i % 7) * 17) % 512;
+        const shade = i % 3;
+        g.fillStyle = shade === 0 ? "#4c7d3b" : (shade === 1 ? "#315729" : "#619147");
+        g.fillRect(x, y, 2, 4);
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(60, 60);
+      t.anisotropy = maxAniso;
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+
+    // === HIGH-DETAIL BOTANICAL TREE TEXTURES (BARK + LEAF CLUSTER + PINE BOUGHS) ===
+    function createBarkTexture() {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const g = c.getContext("2d");
+      g.fillStyle = "#4b382a";
+      g.fillRect(0, 0, 256, 256);
+
+      for (let i = 0; i < 140; i++) {
+        const x = (i * 19) % 256;
+        const w = 2 + (i % 5);
+        g.fillStyle = i % 2 === 0 ? "rgba(32, 22, 16, 0.65)" : "rgba(96, 76, 58, 0.48)";
+        g.fillRect(x, 0, w, 256);
+      }
+      for (let i = 0; i < 1200; i++) {
+        const x = (i * 43) % 256;
+        const y = (i * 89) % 256;
+        g.fillStyle = i % 3 === 0 ? "rgba(25, 18, 12, 0.55)" : "rgba(112, 92, 72, 0.35)";
+        g.fillRect(x, y, 2, 10 + (i % 14));
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+
+    function createBroadleafClusterTexture() {
+      const c = document.createElement("canvas");
+      c.width = 512; c.height = 512;
+      const g = c.getContext("2d");
+      g.clearRect(0, 0, 512, 512);
+
+      // Subtle woody inner twigs
+      g.strokeStyle = "#3e2e22";
+      g.lineWidth = 6;
+      g.lineCap = "round";
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        g.beginPath();
+        g.moveTo(256, 256);
+        g.lineTo(256 + Math.cos(a) * 140, 256 + Math.sin(a) * 140);
+        g.stroke();
+      }
+
+      // 220 layered individual painted leaves (dark core -> mid green -> sunlit outer tips)
+      const palettes = [
+        ["#1c3d1a", "#254f22"],
+        ["#2d6127", "#3a7830"],
+        ["#488c36", "#5ea342"],
+        ["#6fb54b", "#83c458"]
+      ];
+      let s = 1337;
+      const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+
+      for (let layer = 0; layer < 4; layer++) {
+        const count = layer === 0 ? 55 : (layer === 3 ? 45 : 65);
+        for (let i = 0; i < count; i++) {
+          const angle = rnd() * Math.PI * 2;
+          const dist = Math.pow(rnd(), 0.62) * (layer === 0 ? 155 : 210);
+          const lx = 256 + Math.cos(angle) * dist;
+          const ly = 256 + Math.sin(angle) * dist;
+          const leafLen = 24 + rnd() * 24;
+          const leafWid = leafLen * (0.44 + rnd() * 0.16);
+          const rot = angle + (rnd() - 0.5) * 1.1;
+
+          const colPair = palettes[layer];
+          g.save();
+          g.translate(lx, ly);
+          g.rotate(rot);
+
+          // Leaf silhouette (pointed oval)
+          g.fillStyle = rnd() > 0.5 ? colPair[0] : colPair[1];
+          g.beginPath();
+          g.moveTo(-leafLen * 0.5, 0);
+          g.quadraticCurveTo(0, -leafWid, leafLen * 0.55, 0);
+          g.quadraticCurveTo(0, leafWid, -leafLen * 0.5, 0);
+          g.closePath();
+          g.fill();
+
+          // Subtle leaf highlight vein
+          g.strokeStyle = "rgba(180, 230, 120, 0.28)";
+          g.lineWidth = 1.4;
+          g.beginPath();
+          g.moveTo(-leafLen * 0.35, 0);
+          g.lineTo(leafLen * 0.42, 0);
+          g.stroke();
+          g.restore();
+        }
+      }
+
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = maxAniso;
+      return t;
+    }
+
+    function createPineBoughTexture() {
+      const c = document.createElement("canvas");
+      c.width = 512; c.height = 512;
+      const g = c.getContext("2d");
+      g.clearRect(0, 0, 512, 512);
+
+      let s = 4201;
+      const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+
+      // Radiating feathery conifer branches with individual pine needles
+      const branches = 11;
+      for (let b = 0; b < branches; b++) {
+        const baseAngle = (b / branches) * Math.PI * 2 + (rnd() - 0.5) * 0.2;
+        const len = 165 + rnd() * 68;
+        const bx = 256 + Math.cos(baseAngle) * len;
+        const by = 256 + Math.sin(baseAngle) * len;
+
+        // Branch twig
+        g.strokeStyle = "#36291e";
+        g.lineWidth = 5;
+        g.beginPath(); g.moveTo(256, 256); g.lineTo(bx, by); g.stroke();
+
+        // Dense feathery pine needles along both sides of the branch
+        for (let t = 0.14; t <= 1.0; t += 0.032) {
+          const px = 256 + Math.cos(baseAngle) * (len * t);
+          const py = 256 + Math.sin(baseAngle) * (len * t);
+          const needleLen = (1 - t * 0.45) * (34 + rnd() * 14);
+          for (let side of [-1, 1]) {
+            const na = baseAngle + side * (0.62 + (rnd() - 0.5) * 0.3);
+            const shade = t > 0.72 ? "#4a7d3e" : (t > 0.4 ? "#2c5a2c" : "#1c3e20");
+            g.strokeStyle = shade;
+            g.lineWidth = 4.2;
+            g.lineCap = "round";
+            g.beginPath();
+            g.moveTo(px, py);
+            g.lineTo(px + Math.cos(na) * needleLen, py + Math.sin(na) * needleLen);
+            g.stroke();
+          }
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = maxAniso;
+      return tex;
+    }
+
+    function createBMWBadgeTexture() {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const g = c.getContext("2d");
+      g.fillStyle = "#e2e8f0"; g.beginPath(); g.arc(128, 128, 124, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#09090b"; g.beginPath(); g.arc(128, 128, 114, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#f8fafc"; g.beginPath(); g.arc(128, 128, 76, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#0066b1";
+      g.beginPath(); g.moveTo(128, 128); g.arc(128, 128, 74, Math.PI, Math.PI * 1.5); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(128, 128); g.arc(128, 128, 74, 0, Math.PI * 0.5); g.closePath(); g.fill();
+      g.strokeStyle = "#cbd5e1"; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(128, 52); g.lineTo(128, 204); g.moveTo(52, 128); g.lineTo(204, 128); g.stroke();
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createPlateTexture() {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 64;
+      const g = c.getContext("2d");
+      g.fillStyle = "#f8fafc"; g.fillRect(0, 0, 256, 64);
+      g.fillStyle = "#1d4ed8"; g.fillRect(0, 0, 28, 64);
+      g.strokeStyle = "#0f172a"; g.lineWidth = 4; g.strokeRect(2, 2, 252, 60);
+      g.fillStyle = "#090d16"; g.font = "900 32px -apple-system, Arial, sans-serif";
+      g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText("M5 · 100", 142, 34);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createRimTexture() {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const g = c.getContext("2d");
+      g.fillStyle = "#0b0e14"; g.fillRect(0, 0, 256, 256);
+      // Drilled metallic brake disc behind spokes
+      g.strokeStyle = "#64748b"; g.lineWidth = 24;
+      g.beginPath(); g.arc(128, 128, 80, 0, Math.PI * 2); g.stroke();
+      // 10-Spoke M Competition Forged Y-Spokes
+      g.strokeStyle = "#e2e8f0"; g.lineWidth = 7.5;
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        const spread = (i % 2 === 0 ? 0.14 : -0.14);
+        g.beginPath();
+        g.moveTo(128 + Math.cos(a) * 26, 128 + Math.sin(a) * 26);
+        g.lineTo(128 + Math.cos(a + spread) * 116, 128 + Math.sin(a + spread) * 116);
+        g.stroke();
+      }
+      g.strokeStyle = "#f1f5f9"; g.lineWidth = 10;
+      g.beginPath(); g.arc(128, 128, 120, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = "#0f172a"; g.beginPath(); g.arc(128, 128, 22, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#0066b1"; g.beginPath(); g.arc(128, 128, 10, 0, Math.PI * 2); g.fill();
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const grassTex = createLushGrassTexture();
+    const barkTex = createBarkTexture();
+    const leafTex = createBroadleafClusterTexture();
+    const pineTex = createPineBoughTexture();
+    const bmwBadgeTex = createBMWBadgeTexture();
+    const plateTex = createPlateTexture();
+    const rimTex = createRimTexture();
+
+    // === INFINITE SNAPPED LUSH GRASS TERRAIN ===
+    const terrainMat = new THREE.MeshStandardMaterial({
+      map: grassTex,
+      roughness: 0.96,
+      metalness: 0.0,
+      envMapIntensity: 0.1
+    });
+    const terrainMesh = new THREE.Mesh(new THREE.PlaneGeometry(1440, 1440), terrainMat);
+    terrainMesh.rotation.x = -Math.PI / 2;
+    terrainMesh.position.y = -0.06;
+    terrainMesh.receiveShadow = true;
+    scene.add(terrainMesh);
+
+    // === STREAMING 100-ROAD SYSTEM (MATTE DRY ASPHALT, ZERO DUSK REFLECTION) ===
+    const nsEndlessMaps = createDryAsphaltMaps(60); // 1200m / 20m = 60 tiles
+    const nsFiniteMaps = createDryAsphaltMaps(49);  // 980m / 20m = 49 tiles
+    const ewConnMaps = createDryAsphaltMaps(60);
+
+    const roadMatEndless = new THREE.MeshStandardMaterial({
+      map: nsEndlessMaps.map,
+      bumpMap: nsEndlessMaps.bump,
+      bumpScale: 0.03,
+      roughness: 0.93,
+      metalness: 0.0,
+      envMapIntensity: 0.12
+    });
+    const roadMatFinite = new THREE.MeshStandardMaterial({
+      map: nsFiniteMaps.map,
+      bumpMap: nsFiniteMaps.bump,
+      bumpScale: 0.03,
+      roughness: 0.93,
+      metalness: 0.0,
+      envMapIntensity: 0.12
+    });
+    const roadMatConn = new THREE.MeshStandardMaterial({
+      map: ewConnMaps.map,
+      bumpMap: ewConnMaps.bump,
+      bumpScale: 0.03,
+      roughness: 0.93,
+      metalness: 0.0,
+      envMapIntensity: 0.12
+    });
+    const interMat = new THREE.MeshStandardMaterial({
+      map: createIntersectionTexture(),
+      roughness: 0.93,
+      metalness: 0.0,
+      envMapIntensity: 0.12
+    });
+
+    // Concrete roadside curb material
+    const curbMat = new THREE.MeshStandardMaterial({ color: 0xb0b8c4, roughness: 0.88, metalness: 0.05 });
+
+    // Pool of 9 visible North-South roads (centered around nearest road index)
+    const VISIBLE_ROAD_SLOTS = 9;
+    const nsEndlessGeo = new THREE.PlaneGeometry(ROAD_W, 1200);
+    nsEndlessGeo.rotateX(-Math.PI / 2);
+    const nsFiniteGeo = new THREE.PlaneGeometry(ROAD_W, 980);
+    nsFiniteGeo.rotateX(-Math.PI / 2);
+
+    const nsRoadPool = [];
+    for (let i = 0; i < VISIBLE_ROAD_SLOTS; i++) {
+      const mEndless = new THREE.Mesh(nsEndlessGeo, roadMatEndless);
+      mEndless.receiveShadow = true;
+      scene.add(mEndless);
+
+      const mFinite = new THREE.Mesh(nsFiniteGeo, roadMatFinite);
+      mFinite.receiveShadow = true;
+      scene.add(mFinite);
+
+      nsRoadPool.push({ mEndless, mFinite });
+    }
+
+    // 3 East-West Connector Boulevards connecting all 100 roads
+    const ewConnGeo = new THREE.PlaneGeometry(ROAD_W, 1200);
+    ewConnGeo.rotateX(-Math.PI / 2);
+    ewConnGeo.rotateY(Math.PI / 2);
+    const connMeshes = CONNECTOR_ZS.map((cz) => {
+      const m = new THREE.Mesh(ewConnGeo, roadMatConn);
+      m.position.set(0, 0.015, cz);
+      m.receiveShadow = true;
+      scene.add(m);
+      return m;
+    });
+
+    // Instanced Intersections (9 visible roads * 3 connectors = 27)
+    const interGeo = new THREE.PlaneGeometry(ROAD_W, ROAD_W);
+    interGeo.rotateX(-Math.PI / 2);
+    const interInst = new THREE.InstancedMesh(interGeo, interMat, VISIBLE_ROAD_SLOTS * 3);
+    interInst.receiveShadow = true;
+    scene.add(interInst);
+
+    // Instanced Steel Guardrails & Concrete Curbs streamed around player
+    const MAX_RAIL_SEGS = 420;
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.55, roughness: 0.45 });
+    const railInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.42, 20), railMat, MAX_RAIL_SEGS);
+    railInst.castShadow = true;
+    railInst.receiveShadow = true;
+    scene.add(railInst);
+
+    const railPostInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.18, 0.85, 0.18), railMat, MAX_RAIL_SEGS);
+    railPostInst.castShadow = true;
+    scene.add(railPostInst);
+
+    // === OVERHEAD HIGHWAY SIGN GANTRIES (SHOWING ROAD NUMBER & ENDLESS ∞ STATUS) ===
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.65, roughness: 0.38 });
+    const gantrySignCache = new Map();
+
+    function getRoadSignTexture(roadNum, isEndless) {
+      const key = `${roadNum}_${isEndless ? 1 : 0}`;
+      if (gantrySignCache.has(key)) return gantrySignCache.get(key);
+      const c = document.createElement("canvas");
+      c.width = 512; c.height = 128;
+      const g = c.getContext("2d");
+
+      // Highway green for standard roads, bright Autobahn blue for every 5th ENDLESS road
+      g.fillStyle = isEndless ? "#0369a1" : "#166534";
+      g.fillRect(0, 0, 512, 128);
+      g.strokeStyle = "#f8fafc";
+      g.lineWidth = 7;
+      g.strokeRect(7, 7, 498, 114);
+
+      g.fillStyle = "#ffffff";
+      g.font = "900 40px -apple-system, Arial, sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText(isEndless ? `ROAD ${roadNum}  ·  ENDLESS ∞` : `ROAD ${roadNum} OF 100`, 256, 48);
+
+      g.fillStyle = isEndless ? "#bae6fd" : "#bbf7d0";
+      g.font = "800 22px -apple-system, Arial, sans-serif";
+      g.fillText(
+        isEndless ? "▼   INFINITE STRAIGHT · NO LIMIT   ▼" : `NEXT ENDLESS: ROAD ${Math.min(100, Math.ceil(roadNum / 5) * 5)}`,
+        256,
+        94
+      );
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      gantrySignCache.set(key, tex);
+      return tex;
+    }
+
+    const gantryPool = [];
+    for (let i = 0; i < 6; i++) {
+      const g = new THREE.Group();
+      [-11.8, 11.8].forEach((gx) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 9.2, 8), poleMat);
+        leg.position.set(gx, 4.6, 0);
+        leg.castShadow = true;
+        g.add(leg);
+      });
+      const truss = new THREE.Mesh(new THREE.BoxGeometry(24.2, 0.5, 0.45), poleMat);
+      truss.position.set(0, 8.9, 0);
+      truss.castShadow = true;
+      g.add(truss);
+
+      const signMat = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.1 });
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(9.6, 2.3, 0.18), signMat);
+      sign.position.set(0, 8.2, 0.28);
+      sign.castShadow = true;
+      g.add(sign);
+
+      const signBack = new THREE.Mesh(new THREE.BoxGeometry(9.6, 2.3, 0.18), signMat);
+      signBack.position.set(0, 8.2, -0.28);
+      signBack.rotation.y = Math.PI;
+      g.add(signBack);
+
+      g.visible = false;
+      scene.add(g);
+      gantryPool.push({ group: g, signMat, lastKey: "" });
+    }
+
+    // === ULTRA-DETAILED MULTI-LAYERED 3D BOTANICAL TREES (INSTANCED POOL) ===
+    const MAX_OAKS = 160;
+    const OAK_CARDS_PER_TREE = 9;
+    const MAX_PINES = 160;
+    const PINE_TIERS_PER_TREE = 6;
+
+    const barkMat = new THREE.MeshStandardMaterial({
+      map: barkTex,
+      roughness: 0.94,
+      metalness: 0.0
+    });
+
+    const oakLeafMat = new THREE.MeshStandardMaterial({
+      map: leafTex,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness: 0.78,
+      metalness: 0.0
+    });
+
+    const pineLeafMat = new THREE.MeshStandardMaterial({
+      map: pineTex,
+      alphaTest: 0.4,
+      side: THREE.DoubleSide,
+      roughness: 0.82,
+      metalness: 0.0
+    });
+
+    // Oak trunks (tapered trunk + 3 spreading 3D upper branches)
+    const oakTrunkInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.24, 0.48, 4.6, 8), barkMat, MAX_OAKS);
+    oakTrunkInst.castShadow = true;
+    oakTrunkInst.receiveShadow = true;
+
+    const oakBranchInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.2, 2.8, 6), barkMat, MAX_OAKS * 3);
+    oakBranchInst.castShadow = true;
+
+    // Lush crossed & domed leaf-cluster cards for volumetric sunlit oak crowns
+    const oakCrownInst = new THREE.InstancedMesh(new THREE.PlaneGeometry(4.4, 4.4), oakLeafMat, MAX_OAKS * OAK_CARDS_PER_TREE);
+    oakCrownInst.castShadow = true;
+    oakCrownInst.receiveShadow = true;
+
+    // Tall Alpine Pine trunks & 6 layered pine bough whorls
+    const pineTrunkInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.14, 0.36, 9.5, 7), barkMat, MAX_PINES);
+    pineTrunkInst.castShadow = true;
+    pineTrunkInst.receiveShadow = true;
+
+    const pineBoughGeo = new THREE.PlaneGeometry(5.6, 5.6);
+    pineBoughGeo.rotateX(-Math.PI / 2); // Horizontal radiating pine whorl
+    const pineBoughInst = new THREE.InstancedMesh(pineBoughGeo, pineLeafMat, MAX_PINES * PINE_TIERS_PER_TREE);
+    pineBoughInst.castShadow = true;
+    pineBoughInst.receiveShadow = true;
+
+    // Crossed vertical pine spire planes so pine trees also look full when viewed strictly from eye level
+    const pineSpireInst = new THREE.InstancedMesh(new THREE.PlaneGeometry(4.2, 8.2), pineLeafMat, MAX_PINES * 2);
+    pineSpireInst.castShadow = true;
+
+    scene.add(oakTrunkInst, oakBranchInst, oakCrownInst, pineTrunkInst, pineBoughInst, pineSpireInst);
+
+    // Pre-computed crown offsets for each realistic oak tree
+    const OAK_CROWN_OFFSETS = [
+      [0, 6.2, 0, 1.15, 0, 0.1],
+      [0, 6.2, 0, 1.15, Math.PI / 2, -0.1],
+      [0, 6.5, 0, 1.08, Math.PI / 4, 0.45],
+      [1.35, 5.4, 0.85, 0.92, 0.4, 0.25],
+      [-1.35, 5.5, 0.75, 0.92, 1.9, -0.25],
+      [0.9, 5.6, -1.3, 0.94, 2.6, 0.2],
+      [-1.1, 5.3, -1.15, 0.9, 1.1, -0.2],
+      [0, 7.3, 0, 0.86, 0.8, Math.PI / 2.2],
+      [0.2, 4.9, 0.2, 0.98, 2.2, Math.PI / 2.4]
+    ];
+
+    const dummy = new THREE.Object3D();
+    const tmpCol = new THREE.Color();
+
+    function hash2D(ix, iz) {
+      let n = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453123;
+      return n - Math.floor(n);
+    }
+
+    // === STREAM WORLD GEOMETRY AROUND PLAYER ===
+    let lastStreamCellX = 999999;
+    let lastStreamCellZ = 999999;
+
+    function updateStreamedWorld(cx, cz) {
+      // Snap infinite lush grass plane every 24m (matches 1440 / 60 = 24m grass tile)
+      terrainMesh.position.x = Math.round(cx / 24) * 24;
+      terrainMesh.position.z = Math.round(cz / 24) * 24;
+
+      // Only rebuild instanced grids when car crosses a 20m cell boundary
+      const cellX = Math.round(cx / 20);
+      const cellZ = Math.round(cz / 20);
+      if (cellX === lastStreamCellX && cellZ === lastStreamCellZ) return;
+      lastStreamCellX = cellX;
+      lastStreamCellZ = cellZ;
+
+      const snapX = cellX * 20;
+      const snapZ = cellZ * 20;
+      const centerRoadIdx = Math.max(0, Math.min(ROAD_COUNT - 1, Math.round(cx / ROAD_SPACING)));
+
+      // 1. Position 9 visible North-South Roads
+      let interCount = 0;
+      for (let slot = 0; slot < VISIBLE_ROAD_SLOTS; slot++) {
+        const rIdx = centerRoadIdx - 4 + slot;
+        const pair = nsRoadPool[slot];
+        if (rIdx < 0 || rIdx >= ROAD_COUNT) {
+          pair.mEndless.visible = false;
+          pair.mFinite.visible = false;
+          continue;
+        }
+        const roadNum = rIdx + 1;
+        const rx = rIdx * ROAD_SPACING;
+        const endless = isEndlessRoadNum(roadNum);
+
+        if (endless) {
+          pair.mEndless.visible = true;
+          pair.mFinite.visible = false;
+          pair.mEndless.position.set(rx, 0.01, snapZ);
+        } else {
+          pair.mEndless.visible = false;
+          pair.mFinite.visible = true;
+          pair.mFinite.position.set(rx, 0.01, 0);
+        }
+
+        // Intersection crosswalk squares on the 3 connectors
+        for (const cZ of CONNECTOR_ZS) {
+          dummy.position.set(rx, 0.025, cZ);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          interInst.setMatrixAt(interCount++, dummy.matrix);
+        }
+      }
+      interInst.count = interCount;
+      interInst.instanceMatrix.needsUpdate = true;
+
+      // 2. Position the 3 East-West Connector Boulevards
+      const connCenterX = Math.max(590, Math.min(MAX_X - 590, snapX));
+      connMeshes.forEach((m, i) => {
+        m.position.set(connCenterX, 0.015, CONNECTOR_ZS[i]);
+      });
+
+      // 3. Place Overhead Highway Gantries showing Road Numbers & Endless ∞ Banners
+      let gSlot = 0;
+      const nearestRx = centerRoadIdx * ROAD_SPACING;
+      const nearestRoadNum = centerRoadIdx + 1;
+      const nearestEndless = isEndlessRoadNum(nearestRoadNum);
+
+      // Gantries on current road ahead & behind (especially endless roads every 300m!)
+      const gantryZs = nearestEndless
+        ? [Math.round(cz / 300) * 300 - 300, Math.round(cz / 300) * 300, Math.round(cz / 300) * 300 + 300]
+        : [-36, 36];
+
+      for (const gz of gantryZs) {
+        if (gSlot >= gantryPool.length) break;
+        if (CONNECTOR_ZS.some((cZ) => Math.abs(gz - cZ) < 16)) continue;
+        const item = gantryPool[gSlot++];
+        item.group.visible = true;
+        item.group.position.set(nearestRx, 0, gz);
+        item.group.rotation.y = 0;
+        const key = `${nearestRoadNum}_${nearestEndless ? 1 : 0}`;
+        if (item.lastKey !== key) {
+          item.signMat.map = getRoadSignTexture(nearestRoadNum, nearestEndless);
+          item.signMat.needsUpdate = true;
+          item.lastKey = key;
+        }
+      }
+
+      // Also put gantries on the nearest Endless Road (Road 5, 10, 15...) entrance at Z = -28 if nearby
+      const nextEndlessNum = Math.min(100, Math.max(5, Math.round(nearestRoadNum / 5) * 5));
+      const nextEndlessX = (nextEndlessNum - 1) * ROAD_SPACING;
+      if (nextEndlessNum !== nearestRoadNum && Math.abs(nextEndlessX - cx) < 380 && gSlot < gantryPool.length) {
+        const item = gantryPool[gSlot++];
+        item.group.visible = true;
+        item.group.position.set(nextEndlessX, 0, -28);
+        item.group.rotation.y = 0;
+        const key = `${nextEndlessNum}_1`;
+        if (item.lastKey !== key) {
+          item.signMat.map = getRoadSignTexture(nextEndlessNum, true);
+          item.signMat.needsUpdate = true;
+          item.lastKey = key;
+        }
+      }
+      for (let i = gSlot; i < gantryPool.length; i++) gantryPool[i].group.visible = false;
+
+      // 4. Stream Roadside Steel Guardrails (cleanly leaving intersections open!)
+      let rCount = 0;
+      const addRail = (x, z, rotY) => {
+        if (rCount >= MAX_RAIL_SEGS) return;
+        dummy.position.set(x, 0.56, z);
+        dummy.rotation.set(0, rotY, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        railInst.setMatrixAt(rCount, dummy.matrix);
+
+        dummy.position.set(x, 0.42, z);
+        dummy.updateMatrix();
+        railPostInst.setMatrixAt(rCount, dummy.matrix);
+        rCount++;
+      };
+
+      // Rails along 3 closest North-South roads
+      for (let dr = -1; dr <= 1; dr++) {
+        const rIdx = centerRoadIdx + dr;
+        if (rIdx < 0 || rIdx >= ROAD_COUNT) continue;
+        const rx = rIdx * ROAD_SPACING;
+        const endless = isEndlessRoadNum(rIdx + 1);
+        const startZ = Math.round((cz - 240) / 20) * 20;
+        const endZ = startZ + 480;
+        for (let z = startZ; z <= endZ; z += 20) {
+          if (!endless && Math.abs(z) > FINITE_LIMIT_Z + 10) continue;
+          if (CONNECTOR_ZS.some((cZ) => Math.abs(z - cZ) < 18)) continue;
+          addRail(rx - 11.4, z, 0);
+          addRail(rx + 11.4, z, 0);
+        }
+        // End-cap guardrails on non-endless roads beyond North/South connectors
+        if (!endless) {
+          if (Math.abs(cz + FINITE_LIMIT_Z) < 260) addRail(rx, -FINITE_LIMIT_Z - 11.4, Math.PI / 2);
+          if (Math.abs(cz - FINITE_LIMIT_Z) < 260) addRail(rx, FINITE_LIMIT_Z + 11.4, Math.PI / 2);
+        }
+      }
+
+      // Rails along nearby East-West Connectors
+      for (const cZ of CONNECTOR_ZS) {
+        if (Math.abs(cz - cZ) > 220) continue;
+        const startX = Math.max(0, Math.round((cx - 220) / 20) * 20);
+        const endX = Math.min(MAX_X, startX + 440);
+        for (let x = startX; x <= endX; x += 20) {
+          const mod = ((x % ROAD_SPACING) + ROAD_SPACING) % ROAD_SPACING;
+          const nearRoad = mod < 18 || mod > ROAD_SPACING - 18;
+          if (nearRoad) continue;
+          addRail(x, cZ - 11.4, Math.PI / 2);
+          addRail(x, cZ + 11.4, Math.PI / 2);
+        }
+      }
+      railInst.count = rCount;
+      railPostInst.count = rCount;
+      railInst.instanceMatrix.needsUpdate = true;
+      railPostInst.instanceMatrix.needsUpdate = true;
+
+      // 5. Stream Ultra-Detailed 3D Oak & Pine Trees deterministically in world space
+      let oakCount = 0;
+      let pineCount = 0;
+      const treeStep = 26;
+      const minTX = Math.floor((cx - 210) / treeStep);
+      const maxTX = Math.ceil((cx + 210) / treeStep);
+      const minTZ = Math.floor((cz - 240) / treeStep);
+      const maxTZ = Math.ceil((cz + 240) / treeStep);
+
+      for (let gx = minTX; gx <= maxTX; gx++) {
+        for (let gz = minTZ; gz <= maxTZ; gz++) {
+          const h1 = hash2D(gx, gz);
+          if (h1 < 0.36) continue; // Natural scenic spacing + clearings
+
+          const h2 = hash2D(gx + 19, gz - 7);
+          const h3 = hash2D(gx - 11, gz + 31);
+          const tx = gx * treeStep + (h2 - 0.5) * 14;
+          const tz = gz * treeStep + (h3 - 0.5) * 14;
+
+          // Never place trees on any road or within 16m shoulder of a road or connector
+          const nearRoadIdx = Math.round(tx / ROAD_SPACING);
+          if (nearRoadIdx >= 0 && nearRoadIdx < ROAD_COUNT) {
+            const roadX = nearRoadIdx * ROAD_SPACING;
+            const endless = isEndlessRoadNum(nearRoadIdx + 1);
+            if (Math.abs(tx - roadX) < 16.5 && (endless || Math.abs(tz) < FINITE_LIMIT_Z + 18)) {
+              continue;
+            }
+          }
+          if (tx >= -18 && tx <= MAX_X + 18 && CONNECTOR_ZS.some((cZ) => Math.abs(tz - cZ) < 16.5)) {
+            continue;
+          }
+
+          const scale = 0.85 + h2 * 0.55;
+          const rotY = h3 * Math.PI * 2;
+          const isOak = h1 > 0.65;
+
+          if (isOak && oakCount < MAX_OAKS) {
+            const oi = oakCount++;
+            // Textured trunk
+            dummy.position.set(tx, 2.2 * scale, tz);
+            dummy.rotation.set(0, rotY, 0);
+            dummy.scale.set(scale, scale, scale);
+            dummy.updateMatrix();
+            oakTrunkInst.setMatrixAt(oi, dummy.matrix);
+
+            // 3 angled 3D structural branches
+            for (let b = 0; b < 3; b++) {
+              const ba = rotY + (b * Math.PI * 2) / 3;
+              dummy.position.set(
+                tx + Math.cos(ba) * 0.75 * scale,
+                4.1 * scale,
+                tz + Math.sin(ba) * 0.75 * scale
+              );
+              dummy.rotation.set(0.55 * Math.sin(ba), ba, -0.55 * Math.cos(ba));
+              dummy.scale.set(scale, scale, scale);
+              dummy.updateMatrix();
+              oakBranchInst.setMatrixAt(oi * 3 + b, dummy.matrix);
+            }
+
+            // 9 layered volumetric botanical leaf cards
+            const greenTint = 0.86 + h3 * 0.24;
+            tmpCol.setRGB(greenTint * 0.94, greenTint, greenTint * 0.88);
+            for (let c = 0; c < OAK_CROWN_OFFSETS.length; c++) {
+              const [ox, oy, oz, cs, rY, rX] = OAK_CROWN_OFFSETS[c];
+              const cosR = Math.cos(rotY), sinR = Math.sin(rotY);
+              const wx = tx + (ox * cosR - oz * sinR) * scale;
+              const wz = tz + (ox * sinR + oz * cosR) * scale;
+              dummy.position.set(wx, oy * scale, wz);
+              dummy.rotation.set(rX, rotY + rY, 0);
+              const s = cs * scale;
+              dummy.scale.set(s, s, s);
+              dummy.updateMatrix();
+              const idx = oi * OAK_CARDS_PER_TREE + c;
+              oakCrownInst.setMatrixAt(idx, dummy.matrix);
+              oakCrownInst.setColorAt(idx, tmpCol);
+            }
+          } else if (!isOak && pineCount < MAX_PINES) {
+            const pi = pineCount++;
+            // Tall pine trunk
+            dummy.position.set(tx, 4.6 * scale, tz);
+            dummy.rotation.set(0, rotY, 0);
+            dummy.scale.set(scale, scale, scale);
+            dummy.updateMatrix();
+            pineTrunkInst.setMatrixAt(pi, dummy.matrix);
+
+            const pineTint = 0.85 + h2 * 0.26;
+            tmpCol.setRGB(pineTint * 0.88, pineTint, pineTint * 0.9);
+
+            // 6 tapering horizontal radiating pine-bough tiers
+            for (let t = 0; t < PINE_TIERS_PER_TREE; t++) {
+              const frac = t / (PINE_TIERS_PER_TREE - 1);
+              const tierY = (2.8 + frac * 6.8) * scale;
+              const tierS = (1.15 - frac * 0.72) * scale;
+              dummy.position.set(tx, tierY, tz);
+              dummy.rotation.set((h2 - 0.5) * 0.14, rotY + t * 0.95, (h3 - 0.5) * 0.14);
+              dummy.scale.set(tierS, tierS, tierS);
+              dummy.updateMatrix();
+              const idx = pi * PINE_TIERS_PER_TREE + t;
+              pineBoughInst.setMatrixAt(idx, dummy.matrix);
+              pineBoughInst.setColorAt(idx, tmpCol);
+            }
+
+            // 2 crossed vertical pine spire silhouettes for eye-level fullness
+            for (let v = 0; v < 2; v++) {
+              dummy.position.set(tx, 6.1 * scale, tz);
+              dummy.rotation.set(0, rotY + v * (Math.PI / 2), 0);
+              dummy.scale.set(scale, scale, scale);
+              dummy.updateMatrix();
+              const idx = pi * 2 + v;
+              pineSpireInst.setMatrixAt(idx, dummy.matrix);
+              pineSpireInst.setColorAt(idx, tmpCol);
+            }
+          }
+        }
+      }
+
+      oakTrunkInst.count = oakCount;
+      oakBranchInst.count = oakCount * 3;
+      oakCrownInst.count = oakCount * OAK_CARDS_PER_TREE;
+      pineTrunkInst.count = pineCount;
+      pineBoughInst.count = pineCount * PINE_TIERS_PER_TREE;
+      pineSpireInst.count = pineCount * 2;
+
+      oakTrunkInst.instanceMatrix.needsUpdate = true;
+      oakBranchInst.instanceMatrix.needsUpdate = true;
+      oakCrownInst.instanceMatrix.needsUpdate = true;
+      if (oakCrownInst.instanceColor) oakCrownInst.instanceColor.needsUpdate = true;
+      pineTrunkInst.instanceMatrix.needsUpdate = true;
+      pineBoughInst.instanceMatrix.needsUpdate = true;
+      if (pineBoughInst.instanceColor) pineBoughInst.instanceColor.needsUpdate = true;
+      pineSpireInst.instanceMatrix.needsUpdate = true;
+      if (pineSpireInst.instanceColor) pineSpireInst.instanceColor.needsUpdate = true;
+    }
+
+    // === HIGH-DETAIL SCULPTED BMW M5 COMPETITION (CRISP DAYLIGHT CLEARCOAT) ===
+    function buildRealisticBMWM5(paintHex = 0x0f141e) {
+      const root = new THREE.Group();
+      const bodyTilt = new THREE.Group();
+      root.add(bodyTilt);
+
+      const paintMat = new THREE.MeshPhysicalMaterial({
+        color: paintHex,
+        metalness: 0.72,
+        roughness: 0.18,
+        clearcoat: 0.95,
+        clearcoatRoughness: 0.06,
+        envMapIntensity: 0.95
+      });
+      const carbonMat = new THREE.MeshPhysicalMaterial({
+        color: 0x12161f,
+        metalness: 0.35,
+        roughness: 0.28,
+        clearcoat: 0.75,
+        envMapIntensity: 0.8
+      });
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x0c1320,
+        metalness: 0.12,
+        roughness: 0.06,
+        clearcoat: 1.0,
+        transparent: true,
+        opacity: 0.84,
+        envMapIntensity: 1.2
+      });
+      const interiorMat = new THREE.MeshStandardMaterial({ color: 0x1c1f26, roughness: 0.9 });
+      const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe8eef5, metalness: 0.94, roughness: 0.12 });
+      const tireMat = new THREE.MeshStandardMaterial({ color: 0x15181e, roughness: 0.88, metalness: 0.05 });
+      const rimFaceMat = new THREE.MeshStandardMaterial({ map: rimTex, metalness: 0.82, roughness: 0.22 });
+      const caliperMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.45, roughness: 0.32 });
+
+      const tailMat = new THREE.MeshBasicMaterial({ color: 0xe6192e });
+      const brakeCoreMat = new THREE.MeshBasicMaterial({ color: 0xff4757 });
+      const drlMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+
+      // Sculpted lower body
+      const lowerShape = new THREE.Shape();
+      lowerShape.moveTo(-2.22, 0.30);
+      lowerShape.lineTo(-2.35, 0.44);
+      lowerShape.quadraticCurveTo(-2.37, 0.68, -2.20, 0.74);
+      lowerShape.lineTo(-1.05, 0.87);
+      lowerShape.lineTo(1.56, 0.91);
+      lowerShape.lineTo(2.26, 0.90);
+      lowerShape.quadraticCurveTo(2.38, 0.86, 2.38, 0.64);
+      lowerShape.lineTo(2.32, 0.33);
+      lowerShape.lineTo(-2.22, 0.30);
+
+      const lowerGeo = new THREE.ExtrudeGeometry(lowerShape, {
+        depth: 1.72,
+        bevelEnabled: true,
+        bevelThickness: 0.13,
+        bevelSize: 0.08,
+        bevelSegments: 5
+      });
+      lowerGeo.translate(0, 0, -0.86);
+      lowerGeo.rotateY(-Math.PI / 2);
+      const lowerMesh = new THREE.Mesh(lowerGeo, paintMat);
+      lowerMesh.castShadow = true;
+      lowerMesh.receiveShadow = true;
+      bodyTilt.add(lowerMesh);
+
+      // Sculpted hood powerdome
+      const dome = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 1.15), paintMat);
+      dome.position.set(0, 0.90, -1.52);
+      dome.rotation.x = 0.07;
+      dome.castShadow = true;
+      bodyTilt.add(dome);
+
+      // Interior cabin seats & dashboard visible subtly through tinted glass
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.25, 0.42), interiorMat);
+      dash.position.set(0, 0.98, -0.58);
+      bodyTilt.add(dash);
+      [-0.32, 0.32].forEach((sx) => {
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.46, 0.22), interiorMat);
+        seat.position.set(sx, 1.06, 0.28);
+        seat.rotation.x = -0.18;
+        bodyTilt.add(seat);
+      });
+
+      // Fastback glass greenhouse
+      const cabinShape = new THREE.Shape();
+      cabinShape.moveTo(-1.04, 0.82);
+      cabinShape.lineTo(-0.30, 1.32);
+      cabinShape.quadraticCurveTo(0.28, 1.39, 0.84, 1.31);
+      cabinShape.lineTo(1.66, 0.85);
+      cabinShape.lineTo(-1.04, 0.82);
+
+      const cabinGeo = new THREE.ExtrudeGeometry(cabinShape, {
+        depth: 1.30,
+        bevelEnabled: true,
+        bevelThickness: 0.12,
+        bevelSize: 0.05,
+        bevelSegments: 4
+      });
+      cabinGeo.translate(0, 0, -0.65);
+      cabinGeo.rotateY(-Math.PI / 2);
+      const cabinMesh = new THREE.Mesh(cabinGeo, glassMat);
+      cabinMesh.castShadow = true;
+      bodyTilt.add(cabinMesh);
+
+      const roofCap = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.05, 1.24), carbonMat);
+      roofCap.position.set(0, 1.40, 0.24);
+      roofCap.castShadow = true;
+      bodyTilt.add(roofCap);
+
+      [-0.71, 0.71].forEach((rx) => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 1.26), paintMat);
+        rail.position.set(rx, 1.37, 0.24);
+        bodyTilt.add(rail);
+      });
+
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.16, 4), carbonMat);
+      fin.position.set(0, 1.47, 0.72);
+      fin.rotation.x = -0.35;
+      bodyTilt.add(fin);
+
+      // Widebody M5 fenders
+      const rearFlare = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.34, 1.44), paintMat);
+      rearFlare.position.set(0, 0.57, 1.46);
+      rearFlare.castShadow = true;
+      bodyTilt.add(rearFlare);
+
+      const frontFlare = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.30, 1.34), paintMat);
+      frontFlare.position.set(0, 0.54, -1.46);
+      frontFlare.castShadow = true;
+      bodyTilt.add(frontFlare);
+
+      // Gloss carbon side skirts & fender M-gills
+      [-1.01, 1.01].forEach((sx) => {
+        const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 2.15), carbonMat);
+        skirt.position.set(sx, 0.25, 0);
+        bodyTilt.add(skirt);
+
+        const gill = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.08, 0.28), carbonMat);
+        gill.position.set(sx * 0.99, 0.68, -0.78);
+        bodyTilt.add(gill);
+      });
+
+      [-1.04, 1.04].forEach((mx) => {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.08), carbonMat);
+        arm.position.set(mx * 0.9, 0.95, -0.64);
+        bodyTilt.add(arm);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.11, 0.17), carbonMat);
+        cap.position.set(mx, 0.98, -0.62);
+        cap.castShadow = true;
+        bodyTilt.add(cap);
+      });
+
+      const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.055, 0.16), carbonMat);
+      spoiler.position.set(0, 1.01, 2.34);
+      spoiler.rotation.x = 0.22;
+      bodyTilt.add(spoiler);
+
+      const splitter = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.06, 0.34), carbonMat);
+      splitter.position.set(0, 0.22, -2.36);
+      bodyTilt.add(splitter);
+
+      const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.24, 0.24), carbonMat);
+      diffuser.position.set(0, 0.33, 2.38);
+      bodyTilt.add(diffuser);
+      [-0.24, -0.08, 0.08, 0.24].forEach((fx) => {
+        const strake = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.18, 0.28), carbonMat);
+        strake.position.set(fx, 0.29, 2.41);
+        bodyTilt.add(strake);
+      });
+
+      // Quad Chrome M Exhausts + Boost Flames
+      const flames = [];
+      const outerFlameMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const innerFlameMat = new THREE.MeshBasicMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      [-0.68, -0.50, 0.50, 0.68].forEach((ex) => {
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.054, 0.24, 14), chromeMat);
+        pipe.rotation.x = Math.PI / 2;
+        pipe.position.set(ex, 0.30, 2.48);
+        bodyTilt.add(pipe);
+
+        const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.04, 12), carbonMat);
+        bore.rotation.x = Math.PI / 2;
+        bore.position.set(ex, 0.30, 2.59);
+        bodyTilt.add(bore);
+
+        const flameGroup = new THREE.Group();
+        flameGroup.position.set(ex, 0.30, 2.62);
+        const outerCone = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.9, 10), outerFlameMat);
+        outerCone.rotation.x = Math.PI / 2;
+        outerCone.position.z = 0.44;
+        flameGroup.add(outerCone);
+        const innerCone = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.5, 8), innerFlameMat);
+        innerCone.rotation.x = Math.PI / 2;
+        innerCone.position.z = 0.24;
+        flameGroup.add(innerCone);
+        bodyTilt.add(flameGroup);
+        flames.push(flameGroup);
+      });
+
+      // 3D L-Shaped BMW M5 Taillights
+      const brakeBars = [];
+      [-1, 1].forEach((side) => {
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.16, 0.06), carbonMat);
+        housing.position.set(side * 0.63, 0.79, 2.44);
+        bodyTilt.add(housing);
+
+        const tailMain = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.052, 0.04), tailMat);
+        tailMain.position.set(side * 0.63, 0.75, 2.465);
+        bodyTilt.add(tailMain);
+
+        const tailHook = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.04), tailMat);
+        tailHook.position.set(side * 0.88, 0.79, 2.465);
+        bodyTilt.add(tailHook);
+
+        const brakeBar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.04, 0.04), brakeCoreMat);
+        brakeBar.position.set(side * 0.58, 0.825, 2.466);
+        bodyTilt.add(brakeBar);
+        brakeBars.push(brakeBar);
+      });
+
+      const thirdBrake = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.028, 0.03), brakeCoreMat);
+      thirdBrake.position.set(0, 1.31, 1.04);
+      bodyTilt.add(thirdBrake);
+      brakeBars.push(thirdBrake);
+
+      const plate = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.50, 0.125),
+        new THREE.MeshBasicMaterial({ map: plateTex })
+      );
+      plate.position.set(0, 0.62, 2.468);
+      bodyTilt.add(plate);
+
+      const rearBadge = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.055, 0.015, 20),
+        new THREE.MeshBasicMaterial({ map: bmwBadgeTex })
+      );
+      rearBadge.rotation.x = Math.PI / 2;
+      rearBadge.position.set(0, 0.84, 2.465);
+      bodyTilt.add(rearBadge);
+
+      [0x38bdf8, 0x1d4ed8, 0xef4444].forEach((col, idx) => {
+        const stripe = new THREE.Mesh(
+          new THREE.BoxGeometry(0.036, 0.044, 0.016),
+          new THREE.MeshBasicMaterial({ color: col })
+        );
+        stripe.position.set(0.62 + idx * 0.04, 0.91, 2.455);
+        bodyTilt.add(stripe);
+      });
+
+      // Front Kidney Grilles + Angel-Eye DRL Headlights + Front Roundel
+      [-0.25, 0.25].forEach((gx) => {
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.21, 0.06), carbonMat);
+        frame.position.set(gx, 0.56, -2.41);
+        bodyTilt.add(frame);
+        for (let s = -2; s <= 2; s++) {
+          const slat = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.16, 0.07), chromeMat);
+          slat.position.set(gx + s * 0.065, 0.56, -2.42);
+          bodyTilt.add(slat);
+        }
+      });
+
+      [-0.73, 0.73].forEach((hx) => {
+        const hlHousing = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.06), carbonMat);
+        hlHousing.position.set(hx, 0.62, -2.405);
+        bodyTilt.add(hlHousing);
+        const drl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.05), drlMat);
+        drl.position.set(hx, 0.60, -2.42);
+        bodyTilt.add(drl);
+      });
+
+      const frontBadge = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.052, 0.052, 0.015, 20),
+        new THREE.MeshBasicMaterial({ map: bmwBadgeTex })
+      );
+      frontBadge.position.set(0, 0.78, -2.28);
+      frontBadge.rotation.x = 0.28;
+      bodyTilt.add(frontBadge);
+
+      // Detailed 20" M Forged Wheels with Red Calipers
+      const wheels = [];
+      [
+        [-0.98, 0.37, -1.46, true],
+        [0.98, 0.37, -1.46, true],
+        [-1.00, 0.37, 1.46, false],
+        [1.00, 0.37, 1.46, false]
+      ].forEach(([wx, wy, wz, isFront]) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(wx, wy, wz);
+
+        const spinGroup = new THREE.Group();
+        const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.37, 0.29, 24), tireMat);
+        tire.rotation.z = Math.PI / 2;
+        tire.castShadow = true;
+        spinGroup.add(tire);
+
+        const sideSign = wx > 0 ? 1 : -1;
+        const rimDisk = new THREE.Mesh(new THREE.CircleGeometry(0.26, 24), rimFaceMat);
+        rimDisk.rotation.y = sideSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+        rimDisk.position.x = sideSign * 0.148;
+        spinGroup.add(rimDisk);
+
+        const caliper = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.16), caliperMat);
+        caliper.position.set(sideSign * 0.03, 0.06, isFront ? 0.11 : -0.11);
+        pivot.add(caliper);
+
+        pivot.add(spinGroup);
+        root.add(pivot);
+        wheels.push({ pivot, spinGroup, isFront });
+      });
+
+      return { root, bodyTilt, paintMat, wheels, flames, outerFlameMat, innerFlameMat, brakeBars };
+    }
+
+    const playerCar = buildRealisticBMWM5(0x0f141e);
+    scene.add(playerCar.root);
+
+    paintRow.addEventListener("click", (e) => {
+      const btn = e.target.closest(".swatch");
+      if (!btn) return;
+      paintRow.querySelectorAll(".swatch").forEach((s) => s.classList.remove("selected"));
+      btn.classList.add("selected");
+      playerCar.paintMat.color.setHex(parseInt(btn.dataset.color, 16));
+    });
+
+    // === WEB AUDIO TWIN-TURBO V8 + TURBINE & WIND SYNTH ===
+    let soundOn = true;
+    let audioCtx = null;
+    let engineAudio = null;
+    let lastShiftSoundTime = 0;
+
+    function initAudio() {
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AC();
+        }
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        if (engineAudio || !audioCtx) return;
+
+        const now = audioCtx.currentTime;
+        const master = audioCtx.createGain();
+        master.gain.setValueAtTime(0.0001, now);
+        master.connect(audioCtx.destination);
+
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = "lowpass"; filter.frequency.setValueAtTime(220, now); filter.Q.setValueAtTime(2.2, now);
+
+        const osc1 = audioCtx.createOscillator(); osc1.type = "sawtooth"; osc1.frequency.setValueAtTime(42, now);
+        const osc2 = audioCtx.createOscillator(); osc2.type = "triangle"; osc2.frequency.setValueAtTime(84, now);
+        const osc3 = audioCtx.createOscillator(); osc3.type = "sawtooth"; osc3.frequency.setValueAtTime(63, now);
+
+        const turboOsc = audioCtx.createOscillator(); turboOsc.type = "sine"; turboOsc.frequency.setValueAtTime(520, now);
+        const turboGain = audioCtx.createGain(); turboGain.gain.setValueAtTime(0.0001, now);
+
+        const bufLen = audioCtx.sampleRate * 2;
+        const noiseBuf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        for (let i = 0; i < bufLen; i++) data[i] = Math.random() * 2 - 1;
+        const windSrc = audioCtx.createBufferSource(); windSrc.buffer = noiseBuf; windSrc.loop = true;
+        const windFilter = audioCtx.createBiquadFilter();
+        windFilter.type = "bandpass"; windFilter.frequency.setValueAtTime(340, now); windFilter.Q.setValueAtTime(0.7, now);
+        const windGain = audioCtx.createGain(); windGain.gain.setValueAtTime(0.0001, now);
+
+        const g2 = audioCtx.createGain(); g2.gain.value = 0.45;
+        const g3 = audioCtx.createGain(); g3.gain.value = 0.28;
+
+        osc1.connect(filter);
+        osc2.connect(g2); g2.connect(filter);
+        osc3.connect(g3); g3.connect(filter);
+        filter.connect(master);
+
+        turboOsc.connect(turboGain); turboGain.connect(master);
+        windSrc.connect(windFilter); windFilter.connect(windGain); windGain.connect(master);
+
+        osc1.start(now); osc2.start(now); osc3.start(now);
+        turboOsc.start(now); windSrc.start(now);
+
+        engineAudio = { master, filter, osc1, osc2, osc3, turboOsc, turboGain, windFilter, windGain };
+      } catch {}
+    }
+
+    function playShiftPop(nowMs) {
+      if (!soundOn || !audioCtx || nowMs - lastShiftSoundTime < 160) return;
+      lastShiftSoundTime = nowMs;
+      try {
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(165, now);
+        osc.frequency.exponentialRampToValueAtTime(34, now + 0.085);
+        gain.gain.setValueAtTime(0.32, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.1);
+      } catch {}
+    }
+
+    // === MULTI-TOUCH + KEYBOARD CONTROLS ===
+    const input = { left: false, right: false, gas: false, brake: false, boost: false };
+    const pointerActions = new Map();
+
+    function syncTouchVisuals() {
+      document.querySelectorAll(".ctrl-btn").forEach((btn) => {
+        btn.classList.toggle("active", Boolean(input[btn.dataset.ctrl]));
+      });
+    }
+
+    function recomputeTouchInputs() {
+      const active = { left: false, right: false, gas: false, brake: false, boost: false };
+      for (const action of pointerActions.values()) active[action] = true;
+      Object.assign(input, active);
+      syncTouchVisuals();
+    }
+
+    document.querySelectorAll(".ctrl-btn").forEach((btn) => {
+      const action = btn.dataset.ctrl;
+      btn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        initAudio();
+        try { btn.setPointerCapture(e.pointerId); } catch {}
+        pointerActions.set(e.pointerId, action);
+        recomputeTouchInputs();
+      });
+      const clearPointer = (e) => {
+        if (pointerActions.delete(e.pointerId)) recomputeTouchInputs();
+      };
+      btn.addEventListener("pointerup", clearPointer);
+      btn.addEventListener("pointercancel", clearPointer);
+    });
+    window.addEventListener("pointerup", (e) => {
+      if (pointerActions.delete(e.pointerId)) recomputeTouchInputs();
+    });
+
+    const keyToCtrl = {
+      ArrowLeft: "left", KeyA: "left",
+      ArrowRight: "right", KeyD: "right",
+      ArrowUp: "gas", KeyW: "gas",
+      ArrowDown: "brake", KeyS: "brake",
+      Space: "boost", ShiftLeft: "boost", ShiftRight: "boost"
+    };
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "KeyC") { cycleCamera(); return; }
+      const ctrl = keyToCtrl[e.code];
+      if (ctrl) { e.preventDefault(); input[ctrl] = true; syncTouchVisuals(); }
+    });
+    window.addEventListener("keyup", (e) => {
+      const ctrl = keyToCtrl[e.code];
+      if (ctrl) { input[ctrl] = false; syncTouchVisuals(); }
+    });
+
+    // === CAMERA, GRAPHICS, MAP ZOOM, SOUND & JUMP TO NEXT ENDLESS ROAD ===
+    const camModes = ["CHASE", "LOW", "HOOD"];
+    let camIndex = 0;
+    function cycleCamera() {
+      camIndex = (camIndex + 1) % camModes.length;
+      camBtn.textContent = `CAM: ${camModes[camIndex]}`;
+    }
+    camBtn.addEventListener("click", cycleCamera);
+
+    let wideMapMode = false;
+    mapFrame.addEventListener("click", () => {
+      wideMapMode = !wideMapMode;
+      mapScaleLbl.textContent = wideMapMode ? "WIDE 100-ROAD" : "GPS · TAP ZOOM";
+    });
+
+    gfxBtn.addEventListener("click", () => {
+      ultraGfx = !ultraGfx;
+      renderer.setPixelRatio(ultraGfx ? Math.min(window.devicePixelRatio || 1, 2) : 1);
+      sunLight.castShadow = ultraGfx;
+      gfxBtn.textContent = ultraGfx ? "GFX: ULTRA" : "GFX: MAX FPS";
+    });
+
+    soundBtn.addEventListener("click", () => {
+      soundOn = !soundOn;
+      soundBtn.textContent = soundOn ? "🔊 ON" : "🔇 OFF";
+      if (soundOn) initAudio();
+      if (!soundOn && engineAudio && audioCtx) {
+        engineAudio.master.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.05);
+      }
+    });
+
+    menuBtn.addEventListener("click", () => {
+      state = "menu";
+      pointerActions.clear();
+      recomputeTouchInputs();
+      startBtn.textContent = "Resume Drive";
+      overlay.classList.remove("hidden");
+    });
+
+    // === DRIVING STATE ===
+    // Starts at Road 1 on Central Connector Ave facing East toward Road 2, 3, 4, and Road 5 (ENDLESS ∞)
+    let state = "menu";
+    let carX = 0;
+    let carZ = 0;
+    let carYaw = -Math.PI / 2; // Facing East along Central Ave (turn Left onto any Road 1..100!)
+    let camYaw = -Math.PI / 2;
+    let steerVisual = 0;
+    let speed = 0;
+    let boostEnergy = 1.0;
+    let distanceMeters = 0;
+    let topSpeedKmh = 0;
+    let currentGear = 1;
+    let flameTimer = 0;
+
+    // Jump straight onto the next Endless 5th Road (5 -> 10 -> 15 ... -> 100 -> 5)
+    jumpBtn.addEventListener("click", () => {
+      const currentRoadNum = Math.max(1, Math.min(ROAD_COUNT, Math.round(carX / ROAD_SPACING) + 1));
+      let nextEndless = Math.floor(currentRoadNum / 5) * 5 + 5;
+      if (nextEndless > ROAD_COUNT) nextEndless = 5;
+      carX = (nextEndless - 1) * ROAD_SPACING;
+      carZ = 0;
+      carYaw = 0; // Point straight North down the Endless Highway
+      camYaw = 0;
+      speed = Math.min(speed, 25);
+      lastStreamCellX = 999999;
+      updateStreamedWorld(carX, carZ);
+    });
+
+    startBtn.addEventListener("click", () => {
+      initAudio();
+      if (startBtn.textContent === "Start Engine") {
+        carX = 0;
+        carZ = 0;
+        carYaw = -Math.PI / 2;
+        camYaw = -Math.PI / 2;
+        speed = 0;
+        distanceMeters = 0;
+        topSpeedKmh = 0;
+        boostEnergy = 1.0;
+        currentGear = 1;
+      }
+      state = "playing";
+      overlay.classList.add("hidden");
+    });
+
+    // === 100-ROAD DRIVABLE CORRIDOR & GUARDRAIL COLLISION ===
+    function isDrivable(x, z) {
+      // 1. Check 3 East-West Connector Boulevards
+      if (x >= -DRIVABLE_HALF && x <= MAX_X + DRIVABLE_HALF) {
+        for (const cZ of CONNECTOR_ZS) {
+          if (Math.abs(z - cZ) <= DRIVABLE_HALF) return true;
+        }
+      }
+      // 2. Check nearest North-South Road (1 to 100)
+      const rIdx = Math.max(0, Math.min(ROAD_COUNT - 1, Math.round(x / ROAD_SPACING)));
+      const rx = rIdx * ROAD_SPACING;
+      if (Math.abs(x - rx) <= DRIVABLE_HALF) {
+        if (isEndlessRoadNum(rIdx + 1)) return true; // Every 5th road is ENDLESS (-∞ to +∞)!
+        if (Math.abs(z) <= FINITE_LIMIT_Z + DRIVABLE_HALF) return true;
+      }
+      return false;
+    }
+
+    function moveCarWithCollisions(dx, dz) {
+      const nx = carX + dx;
+      const nz = carZ + dz;
+      if (isDrivable(nx, nz)) {
+        carX = nx;
+        carZ = nz;
+        return false;
+      }
+      if (isDrivable(nx, carZ)) {
+        carX = nx;
+        speed *= 0.94;
+        return true;
+      }
+      if (isDrivable(carX, nz)) {
+        carZ = nz;
+        speed *= 0.94;
+        return true;
+      }
+      speed *= 0.65;
+      return true;
+    }
+
+    // === LIVE HUD ROAD LABEL ===
+    function updateRoadLabels() {
+      const rIdx = Math.max(0, Math.min(ROAD_COUNT - 1, Math.round(carX / ROAD_SPACING)));
+      const roadNum = rIdx + 1;
+      const endless = isEndlessRoadNum(roadNum);
+      const onConn = CONNECTOR_ZS.some((cZ) => Math.abs(carZ - cZ) <= 13);
+      const onNS = Math.abs(carX - rIdx * ROAD_SPACING) <= 13;
+
+      if (endless) {
+        roadHudVal.innerHTML = `<span class="endless-tag">ROAD ${roadNum} ∞</span>`;
+        const kmMark = (Math.abs(carZ) / 1000).toFixed(1);
+        mapRoadLbl.textContent = onConn
+          ? `ROAD ${roadNum} (ENDLESS ∞) × AVE`
+          : `ROAD ${roadNum} · ENDLESS ∞ · ${kmMark} KM`;
+      } else {
+        roadHudVal.textContent = `ROAD ${roadNum} / 100`;
+        mapRoadLbl.textContent = onNS && !onConn
+          ? `ROAD ${roadNum} / 100`
+          : `CONNECTOR AVE · NEAR ROAD ${roadNum}`;
+      }
+    }
+
+    // === LARGE BOTTOM 100-ROAD GPS MAP RENDERER ===
+    function drawBottomMap() {
+      const w = mapCanvas.width;
+      const h = mapCanvas.height;
+      const cx = w / 2;
+      const cy = wideMapMode ? h * 0.52 : h * 0.64;
+      const scale = wideMapMode ? 0.14 : 0.34;
+
+      mctx.fillStyle = "#0b1424";
+      mctx.fillRect(0, 0, w, h);
+
+      mctx.save();
+      mctx.translate(cx, cy);
+      if (!wideMapMode) mctx.rotate(carYaw);
+
+      const roadPx = Math.max(3, ROAD_W * scale);
+
+      // Draw visible East-West Connector Avenues
+      const minXpx = (-10 - carX) * scale;
+      const maxXpx = (MAX_X + 10 - carX) * scale;
+      mctx.fillStyle = "#334155";
+      for (const cZ of CONNECTOR_ZS) {
+        const y = (cZ - carZ) * scale;
+        if (Math.abs(y) > h * 1.5) continue;
+        mctx.fillRect(minXpx, y - roadPx / 2, maxXpx - minXpx, roadPx);
+      }
+
+      // Draw nearby numbered North-South Roads (highlighting every 5th ENDLESS road!)
+      const centerIdx = Math.max(0, Math.min(ROAD_COUNT - 1, Math.round(carX / ROAD_SPACING)));
+      const span = wideMapMode ? 14 : 7;
+      const firstR = Math.max(0, centerIdx - span);
+      const lastR = Math.min(ROAD_COUNT - 1, centerIdx + span);
+
+      mctx.font = "800 10px -apple-system, sans-serif";
+      mctx.textAlign = "center";
+      mctx.textBaseline = "middle";
+
+      for (let i = firstR; i <= lastR; i++) {
+        const roadNum = i + 1;
+        const endless = isEndlessRoadNum(roadNum);
+        const rx = (i * ROAD_SPACING - carX) * scale;
+
+        if (endless) {
+          // Endless 5th Road: stretches off top & bottom forever in glowing cyan
+          mctx.fillStyle = "#0284c7";
+          mctx.fillRect(rx - roadPx * 0.62, -h * 2, roadPx * 1.24, h * 4);
+
+          mctx.strokeStyle = "#7dd3fc";
+          mctx.lineWidth = 1.4;
+          mctx.beginPath();
+          mctx.moveTo(rx, -h * 2);
+          mctx.lineTo(rx, h * 2);
+          mctx.stroke();
+        } else {
+          // Finite standard road from Z = -480 to +480
+          const yTop = (-FINITE_LIMIT_Z - 10 - carZ) * scale;
+          const yBot = (FINITE_LIMIT_Z + 10 - carZ) * scale;
+          mctx.fillStyle = "#3b485e";
+          mctx.fillRect(rx - roadPx / 2, yTop, roadPx, yBot - yTop);
+        }
+
+        // Road number label badge near Central Ave (or along current Z on endless roads)
+        const labelZ = endless ? Math.round(carZ / 160) * 160 : 0;
+        const ly = (labelZ - carZ) * scale - 12;
+        if (Math.abs(rx) < w && Math.abs(ly) < h) {
+          mctx.save();
+          mctx.translate(rx, ly);
+          if (!wideMapMode) mctx.rotate(-carYaw);
+          mctx.fillStyle = endless ? "#38bdf8" : "#cbd5e1";
+          mctx.fillText(endless ? `R${roadNum}∞` : `R${roadNum}`, 0, 0);
+          mctx.restore();
+        }
+      }
+
+      // Player BMW M5 GPS Arrow
+      if (wideMapMode) mctx.rotate(-carYaw);
+      mctx.fillStyle = "rgba(56, 189, 248, 0.35)";
+      mctx.beginPath(); mctx.arc(0, 0, 11, 0, Math.PI * 2); mctx.fill();
+
+      mctx.fillStyle = "#ffffff";
+      mctx.strokeStyle = "#1d4ed8";
+      mctx.lineWidth = 2;
+      mctx.beginPath();
+      mctx.moveTo(0, -9);
+      mctx.lineTo(6.5, 7);
+      mctx.lineTo(0, 3.5);
+      mctx.lineTo(-6.5, 7);
+      mctx.closePath();
+      mctx.fill();
+      mctx.stroke();
+      mctx.restore();
+
+      // Map legend pill
+      mctx.fillStyle = "rgba(10, 15, 28, 0.85)";
+      mctx.fillRect(8, 8, 122, 18);
+      mctx.fillStyle = "#38bdf8";
+      mctx.font = "800 9.5px -apple-system, sans-serif";
+      mctx.textAlign = "left";
+      mctx.textBaseline = "middle";
+      mctx.fillText("CYAN = ENDLESS (5,10..100)", 13, 17.5);
+    }
+
+    // Initial world stream around spawn
+    updateStreamedWorld(carX, carZ);
+
+    // === MAIN DELTA-TIME RENDER LOOP (60 / 120 / 144+ FPS) ===
+    let lastTime = performance.now();
+    let fpsFrames = 0;
+    let fpsLastUpdate = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      fpsFrames += 1;
+      if (now - fpsLastUpdate >= 350) {
+        fpsVal.textContent = `${Math.round((fpsFrames * 1000) / (now - fpsLastUpdate))} FPS`;
+        fpsFrames = 0;
+        fpsLastUpdate = now;
+      }
+
+      const isBoosting = state === "playing" && input.boost && boostEnergy > 0.02;
+
+      if (state === "playing") {
+        // Unlimited acceleration when Gas or M-Boost is held
+        if (isBoosting) {
+          speed += (82 + Math.max(0, speed) * 0.34) * dt;
+          boostEnergy = Math.max(0, boostEnergy - 0.14 * dt);
+          flameTimer = 0.16;
+        } else if (input.gas) {
+          speed += (35 + Math.max(0, speed) * 0.14) * dt;
+          boostEnergy = Math.min(1, boostEnergy + 0.16 * dt);
+          if (speed > 260) flameTimer = 0.1;
+        } else if (input.brake) {
+          if (speed > 2) {
+            const decel = 76 + speed * 1.48;
+            speed = Math.max(0, speed - decel * dt);
+          } else {
+            speed = Math.max(-24, speed - 22 * dt);
+          }
+          boostEnergy = Math.min(1, boostEnergy + 0.24 * dt);
+        } else {
+          if (speed > 0) speed = Math.max(0, speed - (2.8 + speed * 0.15) * dt);
+          else if (speed < 0) speed = Math.min(0, speed + 14 * dt);
+          boostEnergy = Math.min(1, boostEnergy + 0.2 * dt);
+        }
+
+        // Responsive 360° steering across all 100 roads + stable high-speed tracking on endless roads
+        const steerInput = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+        steerVisual += (steerInput - steerVisual) * Math.min(1, 11 * dt);
+
+        const absSpeed = Math.abs(speed);
+        const steerAuthority = Math.min(1, absSpeed / 5);
+        const dirSign = speed >= 0 ? 1 : -1;
+        const turnRate = (2.35 / (1 + absSpeed / 120)) + (input.brake && speed > 8 ? 0.5 : 0);
+        carYaw -= steerVisual * turnRate * steerAuthority * dirSign * dt;
+
+        // Sub-stepped movement so extreme unlimited speeds never tunnel through guardrails
+        const moveDist = speed * dt;
+        const steps = Math.max(1, Math.min(12, Math.ceil(Math.abs(moveDist) / 4)));
+        const stepDist = moveDist / steps;
+        const fx = -Math.sin(carYaw);
+        const fz = -Math.cos(carYaw);
+        for (let s = 0; s < steps; s++) {
+          moveCarWithCollisions(fx * stepDist, fz * stepDist);
+        }
+
+        // Smooth camera tracking behind car
+        let yawDiff = carYaw - camYaw;
+        while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+        while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+        camYaw += yawDiff * Math.min(1, 7.5 * dt);
+
+        const kmh = Math.abs(speed) * 3.6;
+        if (kmh > topSpeedKmh) topSpeedKmh = kmh;
+        distanceMeters += Math.abs(speed) * dt;
+
+        // Unlimited progressive gears
+        const baseThresholds = [0, 100, 210, 330, 460, 600, 750, 910];
+        let newGear = 1, gearMin = 0, gearMax = 100;
+        if (speed < -0.5) {
+          gearVal.textContent = "R";
+        } else {
+          if (kmh < 910) {
+            for (let g = 1; g <= 7; g++) {
+              if (kmh >= baseThresholds[g - 1]) {
+                newGear = g;
+                gearMin = baseThresholds[g - 1];
+                gearMax = baseThresholds[g];
+              }
+            }
+          } else {
+            const idx = Math.floor(Math.log(kmh / 910) / Math.log(1.35));
+            newGear = 8 + idx;
+            gearMin = 910 * Math.pow(1.35, idx);
+            gearMax = 910 * Math.pow(1.35, idx + 1);
+          }
+          if (newGear !== currentGear) {
+            if (newGear > currentGear || (newGear < currentGear && kmh > 140)) {
+              playShiftPop(now);
+              flameTimer = 0.2;
+            }
+            currentGear = newGear;
+          }
+          gearVal.textContent = `M${currentGear}`;
+        }
+
+        const rpmRatio = kmh < 2
+          ? 0.14
+          : Math.max(0.2, Math.min(1, 0.26 + ((kmh - gearMin) / Math.max(1, gearMax - gearMin)) * 0.74));
+
+        const displayKmh = Math.round(kmh);
+        const kmhStr = displayKmh.toLocaleString();
+        speedVal.textContent = kmhStr;
+        speedVal.style.fontSize =
+          kmhStr.length > 6 ? "clamp(1.15rem, 2.8vw, 1.6rem)" :
+          kmhStr.length > 4 ? "clamp(1.42rem, 3.3vw, 1.95rem)" : "";
+        speedVal.classList.toggle("hyper", displayKmh >= 750);
+
+        rpmFill.style.width = `${Math.round(rpmRatio * 100)}%`;
+        boostFill.style.width = `${Math.round(boostEnergy * 100)}%`;
+        distVal.textContent = `${(distanceMeters / 1000).toFixed(1)} km`;
+        topSpeedVal.textContent = `${Math.round(topSpeedKmh).toLocaleString()} km/h`;
+
+        const speedNorm = 1 - Math.exp(-kmh / 1200);
+        if (soundOn && engineAudio && audioCtx) {
+          const t = audioCtx.currentTime;
+          const baseFreq = 38 + rpmRatio * 115 + speedNorm * 58 + (isBoosting ? 20 : 0);
+          engineAudio.osc1.frequency.setTargetAtTime(baseFreq, t, 0.035);
+          engineAudio.osc2.frequency.setTargetAtTime(baseFreq * 2.0, t, 0.035);
+          engineAudio.osc3.frequency.setTargetAtTime(baseFreq * 1.5, t, 0.035);
+          engineAudio.filter.frequency.setTargetAtTime(200 + rpmRatio * 1050 + speedNorm * 950, t, 0.04);
+          engineAudio.turboOsc.frequency.setTargetAtTime(480 + speedNorm * 2100 + (isBoosting ? 420 : 0), t, 0.05);
+          engineAudio.turboGain.gain.setTargetAtTime(Math.min(0.12, speedNorm * 0.1 + (isBoosting ? 0.04 : 0)), t, 0.06);
+          engineAudio.windFilter.frequency.setTargetAtTime(280 + speedNorm * 1600, t, 0.06);
+          engineAudio.windGain.gain.setTargetAtTime(Math.min(0.28, speedNorm * speedNorm * 0.3), t, 0.06);
+          engineAudio.master.gain.setTargetAtTime(isBoosting ? 0.28 : (input.gas ? 0.22 : 0.11), t, 0.06);
+        }
+      } else {
+        speed = 0;
+        steerVisual = 0;
+        if (engineAudio && audioCtx) {
+          engineAudio.master.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.1);
+        }
+      }
+
+      // Stream roads, intersections, guardrails, gantries & botanical 3D trees around car
+      updateStreamedWorld(carX, carZ);
+
+      // Keep crisp 2048px directional sun shadow camera snapped around the car (no shadow shimmer)
+      const shadowSnap = 2.0;
+      const sxTarget = Math.round(carX / shadowSnap) * shadowSnap;
+      const szTarget = Math.round(carZ / shadowSnap) * shadowSnap;
+      sunLight.target.position.set(sxTarget, 0, szTarget);
+      sunLight.position.set(sxTarget + 68, 96, szTarget - 54);
+
+      // Update BMW M5 transform, body roll, brake lights & flames
+      playerCar.root.position.set(carX, 0, carZ);
+      playerCar.root.rotation.y = carYaw;
+      playerCar.bodyTilt.rotation.z = steerVisual * Math.min(1, Math.abs(speed) / 25) * 0.075;
+      const targetPitch = input.brake && speed > 1 ? -0.032 : (isBoosting ? 0.03 : (input.gas ? 0.016 : 0));
+      playerCar.bodyTilt.rotation.x += (targetPitch - playerCar.bodyTilt.rotation.x) * Math.min(1, 10 * dt);
+
+      const brakingNow = input.brake && state === "playing";
+      playerCar.brakeBars.forEach((b) => { b.visible = brakingNow; });
+
+      if (flameTimer > 0) {
+        flameTimer -= dt;
+        const flick = 0.65 + Math.random() * 0.35;
+        playerCar.outerFlameMat.opacity = flick;
+        playerCar.innerFlameMat.opacity = flick * 0.95;
+        const fLen = (isBoosting ? 1.45 : 0.95) * (0.8 + Math.random() * 0.55);
+        playerCar.flames.forEach((f) => f.scale.set(1, 1, fLen));
+      } else {
+        playerCar.outerFlameMat.opacity = 0;
+        playerCar.innerFlameMat.opacity = 0;
+      }
+
+      const visualSpin = Math.sign(speed) * Math.min(Math.abs(speed), 280);
+      playerCar.wheels.forEach((w) => {
+        w.spinGroup.rotation.x -= (visualSpin * dt) / 0.37;
+        if (w.isFront) w.pivot.rotation.y = -steerVisual * 0.34;
+      });
+
+      // Dynamic 360° Chase / Low / Hood Camera
+      const kmhNow = Math.abs(speed) * 3.6;
+      const hyperNorm = 1 - Math.exp(-Math.max(0, kmhNow - 180) / 900);
+      const shakeMag = (isBoosting ? 0.035 : 0) + hyperNorm * 0.04;
+      const sx = (Math.random() - 0.5) * shakeMag;
+      const sy = (Math.random() - 0.5) * shakeMag;
+
+      const baseFov = camModes[camIndex] === "HOOD" ? 66 : 56;
+      const targetFov = baseFov + 30 * (1 - Math.exp(-kmhNow / 1100)) + (isBoosting ? 4 : 0);
+      camera.fov += (targetFov - camera.fov) * Math.min(1, 5.5 * dt);
+      camera.updateProjectionMatrix();
+
+      if (state === "menu") {
+        const orbit = now * 0.00035;
+        camera.position.set(carX + Math.sin(orbit) * 7.2, 2.35, carZ + Math.cos(orbit) * 7.2);
+        camera.lookAt(carX, 0.95, carZ);
+      } else if (camModes[camIndex] === "CHASE") {
+        const dist = 6.6 + hyperNorm * 1.0 + (isBoosting ? 0.45 : 0);
+        const sinC = Math.sin(camYaw), cosC = Math.cos(camYaw);
+        camera.position.set(carX + sinC * dist + sx, 2.45 + sy, carZ + cosC * dist);
+        camera.lookAt(carX - sinC * 28, 1.02, carZ - cosC * 28);
+      } else if (camModes[camIndex] === "LOW") {
+        const dist = 5.3 + hyperNorm * 0.5;
+        const sinC = Math.sin(camYaw), cosC = Math.cos(camYaw);
+        camera.position.set(carX + sinC * dist + sx, 1.42 + sy, carZ + cosC * dist);
+        camera.lookAt(carX - sinC * 32, 0.9, carZ - cosC * 32);
+      } else {
+        const sinC = Math.sin(carYaw), cosC = Math.cos(carYaw);
+        camera.position.set(carX - sinC * 0.55 + sx * 0.3, 1.38 + sy * 0.3, carZ - cosC * 0.55);
+        camera.lookAt(carX - sinC * 45, 1.0, carZ - cosC * 45);
+      }
+
+      updateRoadLabels();
+      drawBottomMap();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
